@@ -1,0 +1,89 @@
+version: "3.9"
+
+services:
+  db:
+    image: mysql:8.0
+    container_name: mysql
+    restart: always
+    environment:
+      MYSQL_DATABASE: keycloak_django
+      MYSQL_USER: django_user
+      MYSQL_PASSWORD: root
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3307:3306"
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot"]
+      interval: 5s
+      retries: 10
+      start_period: 20s
+      timeout: 5s
+    volumes:
+      - db_data:/var/lib/mysql
+    networks:
+      - app-network
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:23.0.6
+    container_name: keycloak
+    command:
+      - start-dev
+    environment:
+      KC_DB: mysql
+      KC_DB_URL: jdbc:mysql://db:3306/keycloak_django?characterEncoding=UTF-8
+      KC_DB_USERNAME: django_user
+      KC_DB_PASSWORD: root
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+      KC_HOSTNAME: localhost
+      KC_HTTP_ENABLED: true
+      KC_HOSTNAME_STRICT: false
+      KC_HOSTNAME_STRICT_HTTPS: false
+    ports:
+      - "8080:8080"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+
+  django:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: django
+    command: >
+      sh -c "python manage.py migrate &&
+             python manage.py runserver 0.0.0.0:8000"
+    environment:
+      KEYCLOAK_SERVER_URL: http://keycloak:8080
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080
+      OIDC_RP_CLIENT_ID: django-app
+      OIDC_RP_CLIENT_SECRET: QEFzhiAyEQViGtJNVjUcrkEHpNjxnPsy
+      OIDC_RP_SIGN_ALGO: RS256
+      OIDC_STORE_ID_TOKEN: "true"
+      
+      OIDC_OP_AUTHORIZATION_ENDPOINT: http://keycloak:8080/realms/myrealm/protocol/openid-connect/auth
+      OIDC_OP_TOKEN_ENDPOINT: http://keycloak:8080/realms/myrealm/protocol/openid-connect/token
+      OIDC_OP_USER_ENDPOINT: http://keycloak:8080/realms/myrealm/protocol/openid-connect/userinfo
+      OIDC_OP_JWKS_ENDPOINT: http://keycloak:8080/realms/myrealm/protocol/openid-connect/certs
+      DATABASE_URL: mysql://django_user:root@db:3306/keycloak_django
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    restart: always
+    depends_on:
+      keycloak:
+        condition: service_started
+      db:
+        condition: service_healthy
+    networks:
+      - app-network
+
+volumes:
+  db_data:
+
+networks:
+  app-network:
+    driver: bridge

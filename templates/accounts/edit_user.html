@@ -1,0 +1,14 @@
+<h2>Edit User</h2>
+<form method="post">
+    {% csrf_token %}
+    <label>First Name:</label>
+    <input type="text" name="first_name" value="{{ user.firstName }}"><br>
+
+    <label>Last Name:</label>
+    <input type="text" name="last_name" value="{{ user.lastName }}"><br>
+
+    <label>Email:</label>
+    <input type="email" name="email" value="{{ user.email }}"><br>
+
+    <button type="submit">Save</button>
+</form>
